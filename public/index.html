@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Ausgaben Tracker</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#232323">
+  <meta name="color-scheme" content="dark">
+</head>
+<body>
+  <header>
+    <svg class="brand-mark" viewBox="0 0 1090 1090" width="40" height="40" aria-hidden="true"><g transform="matrix(1 0 0 -1 0 1090)"><path fill-rule="evenodd" fill="#f3f1ed" d="M545 55A490 490 0 1 0 545 1035A490 490 0 1 0 545 55Z M655.4 579.0C658.4 575.6 663.0 578.9 661.3 583.2L545.2 872.8C543.0 878.1 535.5 878.1 533.3 872.8L449.9 671.2C447.2 664.6 445.2 656.4 452.2 657.3C590.4 676.9 617.7 623.5 655.4 579.0Z M853.8 238.0C856.6 231.0 861.7 230.3 866.9 235.8C941.2 315.5 989.7 427.6 989.7 545.0C989.7 786.6 793.8 985.9 553.7 992.2C551.0 992.3 549.2 989.6 550.2 987.2Z M687.4 511.0C649.4 575.0 604.4 631.5 516.7 631.5C362.9 636.4 326.1 499.6 215.7 501.3C156.0 502.2 122.7 540.5 107.6 587.6C106.5 590.9 100.2 590.4 100.1 586.9C100.0 573.2 100.3 559.2 100.3 545.0C100.3 299.4 299.4 100.3 545.0 100.3C644.1 100.3 735.6 132.7 809.5 187.5C812.9 190.1 814.2 194.6 812.6 198.6Z M211.7 552.9C286.2 552.9 310.8 604.0 380.1 636.4C383.9 638.1 386.9 641.3 388.5 645.1L529.3 987.0C530.3 989.5 528.4 992.2 525.7 992.1C327.8 982.3 161.0 840.2 113.9 654.5C110.9 642.4 111.8 629.6 116.8 618.1C133.0 580.8 161.2 552.9 211.7 552.9Z"/></g></svg>
+    <h1>Ausgaben Tracker</h1>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Automatisch erfassen</h2>
+      <div class="row-2">
+        <div>
+          <input type="file" accept="image/*" capture="environment" id="receipt-input" style="display:none;">
+          <button type="button" class="secondary" id="scan-btn">📷 Bon fotografieren</button>
+        </div>
+        <div>
+          <input type="file" accept="image/*" id="photo-import-input" style="display:none;">
+          <button type="button" class="secondary" id="photo-import-btn">🖼️ Fotos einlesen</button>
+        </div>
+      </div>
+      <input type="file" accept="image/*,application/pdf" id="archive-receipt-input" style="display:none;">
+      <button type="button" class="secondary" id="archive-receipt-btn" style="margin-top:0.75rem;">📄 Bon/Rechnung archivieren</button>
+      <div id="scan-status" class="empty-state" style="margin-top:0.5rem;"></div>
+    </section>
+
+    <section class="card">
+      <h2>Neue Ausgabe</h2>
+      <form id="expense-form">
+        <div>
+          <label for="amount">Betrag (€)</label>
+          <input type="text" id="amount" required placeholder="12,50" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*">
+        </div>
+        <div>
+          <label for="merchant">Händler</label>
+          <input type="text" id="merchant" required placeholder="z.B. Rewe">
+        </div>
+        <div class="row-2">
+          <div>
+            <label for="date">Datum</label>
+            <input type="date" id="date" required>
+          </div>
+          <div>
+            <label for="category">Kategorie</label>
+            <select id="category" required></select>
+          </div>
+        </div>
+        <button type="button" class="secondary" id="manage-categories-btn">Kategorien verwalten</button>
+        <div>
+          <label for="note">Notiz (optional)</label>
+          <input type="text" id="note" placeholder="Notiz">
+        </div>
+        <button type="submit">Hinzufügen</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Diesen Monat</h2>
+      <div class="summary-total" id="month-total">0,00 €</div>
+      <div id="category-breakdown"></div>
+      <button type="button" class="secondary" id="open-analysis-btn" style="margin-top:0.75rem;">📊 Verlauf &amp; Analyse</button>
+    </section>
+
+    <section class="card">
+      <h2>Letzte Ausgaben</h2>
+      <div id="expense-list"></div>
+      <button type="button" class="secondary" id="open-all-expenses-btn" style="margin-top:0.75rem;">Alle anzeigen</button>
+    </section>
+
+    <section class="card">
+      <h2>Wiederkehrende Zahlungen</h2>
+      <div id="recurring-suggestions"></div>
+      <div id="recurring-list"></div>
+      <button type="button" class="secondary" id="add-recurring-btn" style="margin-top:0.75rem;">+ Neue wiederkehrende Zahlung</button>
+    </section>
+
+    <section class="card">
+      <h2>Google Sheets Sync</h2>
+      <div id="google-status" class="empty-state">Status wird geladen…</div>
+      <div id="google-actions" style="margin-top:0.75rem;"></div>
+      <div id="sync-result" style="margin-top:0.5rem;font-size:0.85rem;"></div>
+    </section>
+  </main>
+
+  <div id="category-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Kategorien verwalten</h2>
+        <button type="button" id="close-category-modal-btn">✕</button>
+      </div>
+      <div id="category-manage-list"></div>
+      <div class="empty-state" style="margin-top:0.75rem;font-size:0.8rem;">Die Standard-Kategorien lassen sich nicht entfernen.</div>
+    </div>
+  </div>
+
+  <div id="photo-import-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Erkannte Ausgaben</h2>
+        <button type="button" id="close-photo-import-modal-btn">✕</button>
+      </div>
+      <div id="photo-import-list"></div>
+      <button type="button" id="confirm-photo-import-btn" style="margin-top:0.75rem;">Ausgewählte hinzufügen</button>
+    </div>
+  </div>
+
+  <div id="archive-link-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Beleg verknüpfen</h2>
+        <button type="button" id="close-archive-link-modal-btn">✕</button>
+      </div>
+      <div class="empty-state" style="margin-top:0;margin-bottom:0.5rem;font-size:0.85rem;">Beleg archiviert. Mit welcher Ausgabe verknüpfen?</div>
+      <div id="archive-link-list"></div>
+      <button type="button" class="secondary" id="skip-archive-link-btn" style="margin-top:0.75rem;">Ohne Verknüpfung ablegen</button>
+    </div>
+  </div>
+
+  <div id="all-expenses-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Alle Ausgaben</h2>
+        <button type="button" id="close-all-expenses-btn">✕</button>
+      </div>
+      <div id="all-expenses-list"></div>
+    </div>
+  </div>
+
+  <div id="recurring-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="recurring-modal-title">Neue wiederkehrende Zahlung</h2>
+        <button type="button" id="close-recurring-modal-btn">✕</button>
+      </div>
+      <form id="recurring-form">
+        <div>
+          <label for="recurring-merchant">Bezeichnung</label>
+          <input type="text" id="recurring-merchant" required placeholder="z.B. Miete">
+        </div>
+        <div>
+          <label for="recurring-amount">Betrag (€)</label>
+          <input type="text" id="recurring-amount" required inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="850,00">
+        </div>
+        <div>
+          <label for="recurring-category">Kategorie</label>
+          <select id="recurring-category" required></select>
+        </div>
+        <div class="row-2">
+          <div>
+            <label for="recurring-interval">Intervall</label>
+            <select id="recurring-interval">
+              <option value="monthly">Monatlich</option>
+              <option value="yearly">Jährlich</option>
+            </select>
+          </div>
+          <div>
+            <label for="recurring-start">Nächste Fälligkeit</label>
+            <input type="date" id="recurring-start" required>
+          </div>
+        </div>
+        <div>
+          <label for="recurring-note">Notiz (optional)</label>
+          <input type="text" id="recurring-note" placeholder="Notiz">
+        </div>
+        <div class="row-2">
+          <button type="submit" id="recurring-submit-btn">Speichern</button>
+          <button type="button" class="secondary" id="cancel-recurring-btn">Abbrechen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="analysis-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Verlauf &amp; Analyse</h2>
+        <button type="button" id="close-analysis-btn">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button type="button" class="tab-btn active" data-tab="month">Monat</button>
+        <button type="button" class="tab-btn" data-tab="year">Jahr</button>
+      </div>
+
+      <div id="analysis-month-view">
+        <select id="month-select"></select>
+        <div class="summary-total" id="analysis-month-total">0,00 €</div>
+        <div id="analysis-month-breakdown"></div>
+        <div id="analysis-month-trends" style="margin-top:1rem;"></div>
+      </div>
+
+      <div id="analysis-year-view" style="display:none;">
+        <select id="year-select"></select>
+        <div class="summary-total" id="analysis-year-total">0,00 €</div>
+        <div id="analysis-year-chart"></div>
+        <div id="analysis-year-breakdown"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
