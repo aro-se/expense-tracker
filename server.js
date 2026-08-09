@@ -107,7 +107,7 @@ async function getAuthedClient(email) {
   return oauth2Client;
 }
 
-const SHEET_HEADER = ['Datum', 'Händler', 'Betrag', 'Kategorie', 'Notiz'];
+const SHEET_HEADER = ['Datum', 'Händler', 'Betrag', 'Kategorie', 'Notiz', 'Beleg-ID'];
 const RECURRING_TAB = 'Wiederkehrend';
 const RECURRING_SHEET_HEADER = ['Bezeichnung', 'Betrag', 'Kategorie', 'Intervall', 'Start', 'Notiz', 'LetztePeriode'];
 const CATEGORIES_TAB = 'Kategorien';
@@ -232,7 +232,7 @@ app.post('/api/sync-sheet', async (req, res) => {
     }
 
     const sorted = [...expenses].sort((a, b) => a.date.localeCompare(b.date));
-    const rows = sorted.map(e => [e.date, e.merchant, e.amount, e.category, e.note || '']);
+    const rows = sorted.map(e => [e.date, e.merchant, e.amount, e.category, e.note || '', e.paperlessDocumentId || '']);
 
     await sheets.spreadsheets.values.clear({
       spreadsheetId,
@@ -305,7 +305,7 @@ app.get('/api/sheet-data', async (req, res) => {
     const sheets = google.sheets({ version: 'v4', auth });
     const result = await sheets.spreadsheets.values.get({
       spreadsheetId: me.spreadsheetId,
-      range: 'Ausgaben!A2:E100000'
+      range: 'Ausgaben!A2:F100000'
     });
     const values = result.data.values || [];
     const rows = values
@@ -315,7 +315,8 @@ app.get('/api/sheet-data', async (req, res) => {
         merchant: String(r[1] || ''),
         amount: parseFloat(String(r[2] ?? '0').replace(',', '.')) || 0,
         category: String(r[3] || 'Sonstiges'),
-        note: String(r[4] || '')
+        note: String(r[4] || ''),
+        paperlessDocumentId: r[5] ? String(r[5]) : null
       }));
 
     let recurringTemplates = [];
