@@ -110,6 +110,8 @@ async function getAuthedClient(email) {
 const SHEET_HEADER = ['Datum', 'Händler', 'Betrag', 'Kategorie', 'Notiz'];
 const RECURRING_TAB = 'Wiederkehrend';
 const RECURRING_SHEET_HEADER = ['Bezeichnung', 'Betrag', 'Kategorie', 'Intervall', 'Start', 'Notiz', 'LetztePeriode'];
+const CATEGORIES_TAB = 'Kategorien';
+const CATEGORIES_SHEET_HEADER = ['Kategorie'];
 
 async function ensureSpreadsheet(auth, email) {
   const sheets = google.sheets({ version: 'v4', auth });
@@ -163,6 +165,20 @@ async function ensureSpreadsheet(auth, email) {
     });
   }
 
+  const hasCategoriesTab = (meta.sheets || []).some((s) => s.properties.title === CATEGORIES_TAB);
+  if (!hasCategoriesTab) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: { requests: [{ addSheet: { properties: { title: CATEGORIES_TAB } } }] }
+    });
+    await sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: `${CATEGORIES_TAB}!A1`,
+      valueInputOption: 'RAW',
+      requestBody: { values: [CATEGORIES_SHEET_HEADER] }
+    });
+  }
+
   return spreadsheetId;
 }
 
@@ -175,6 +191,7 @@ app.post('/api/sync-sheet', async (req, res) => {
 
   const expenses = Array.isArray(req.body.expenses) ? req.body.expenses : [];
   const recurringTemplates = Array.isArray(req.body.recurringTemplates) ? req.body.recurringTemplates : [];
+  const customCategories = Array.isArray(req.body.customCategories) ? req.body.customCategories : [];
 
   try {
     const spreadsheetId = await ensureSpreadsheet(auth, email);
@@ -199,6 +216,17 @@ app.post('/api/sync-sheet', async (req, res) => {
       if (existingRecurring.data.values && existingRecurring.data.values.length > 0 && existingRecurring.data.values[0][0]) {
         return res.status(409).json({
           error: 'Sync abgebrochen: Lokal sind keine wiederkehrenden Zahlungen vorhanden, im Sheet aber schon. Das sieht nach Datenverlust auf diesem Gerät aus, nicht nach einer gewollten Löschung. Nutze stattdessen "Aus Sheet wiederherstellen".'
+        });
+      }
+    }
+    if (customCategories.length === 0) {
+      const existingCategories = await sheets.spreadsheets.values.get({
+        spreadsheetId,
+        range: `${CATEGORIES_TAB}!A2:A2`
+      });
+      if (existingCategories.data.values && existingCategories.data.values.length > 0 && existingCategories.data.values[0][0]) {
+        return res.status(409).json({
+          error: 'Sync abgebrochen: Lokal sind keine eigenen Kategorien vorhanden, im Sheet aber schon. Das sieht nach Datenverlust auf diesem Gerät aus, nicht nach einer gewollten Löschung. Nutze stattdessen "Aus Sheet wiederherstellen".'
         });
       }
     }
@@ -235,10 +263,25 @@ app.post('/api/sync-sheet', async (req, res) => {
       });
     }
 
+    const categoryRows = customCategories.filter((c) => typeof c === 'string' && c.trim()).map((c) => [c]);
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId,
+      range: `${CATEGORIES_TAB}!A2:Z100000`
+    });
+    if (categoryRows.length > 0) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range: `${CATEGORIES_TAB}!A2`,
+        valueInputOption: 'RAW',
+        requestBody: { values: categoryRows }
+      });
+    }
+
     res.json({
       ok: true,
       count: rows.length,
       recurringCount: recurringRows.length,
+      categoriesCount: categoryRows.length,
       spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}`
     });
   } catch (err) {
@@ -298,7 +341,20 @@ app.get('/api/sheet-data', async (req, res) => {
       // Tab existiert bei alten Sheets evtl. noch nicht -> einfach leer
     }
 
-    res.json({ rows, recurringTemplates });
+    let customCategories = [];
+    try {
+      const categoriesResult = await sheets.spreadsheets.values.get({
+        spreadsheetId: me.spreadsheetId,
+        range: `${CATEGORIES_TAB}!A2:A100000`
+      });
+      customCategories = (categoriesResult.data.values || [])
+        .map((r) => String(r[0] || '').trim())
+        .filter(Boolean);
+    } catch {
+      // Tab existiert bei alten Sheets evtl. noch nicht -> einfach leer
+    }
+
+    res.json({ rows, recurringTemplates, customCategories });
   } catch (err) {
     console.error('Sheet read error:', err);
     res.status(500).json({ error: err.message });

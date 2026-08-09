@@ -40,6 +40,25 @@ function getAllCategories() {
   return [...CATEGORIES, ...loadCustomCategories()];
 }
 
+// Repariert die Kategorie-Auswahl, falls eine eigene Kategorie (z.B. durch geleerte
+// Browserdaten) aus localStorage verschwunden ist: jede Kategorie, die noch in echten
+// Ausgaben/wiederkehrenden Zahlungen vorkommt, aber nicht mehr in der Liste steht, wird
+// automatisch wieder als eigene Kategorie aufgenommen.
+async function reconcileCustomCategories() {
+  const known = new Set(getAllCategories());
+  const [expenses, templates] = await Promise.all([getAllExpenses(), getAllRecurringTemplates()]);
+  const recovered = new Set();
+  for (const e of expenses) {
+    if (e.category && !known.has(e.category)) recovered.add(e.category);
+  }
+  for (const t of templates) {
+    if (t.category && !known.has(t.category)) recovered.add(t.category);
+  }
+  if (recovered.size === 0) return false;
+  saveCustomCategories([...loadCustomCategories(), ...recovered]);
+  return true;
+}
+
 function categoryOptionsHtml(selected) {
   const options = getAllCategories()
     .map(c => `<option value="${c}" ${c === selected ? 'selected' : ''}>${c}</option>`)
@@ -50,7 +69,7 @@ function categoryOptionsHtml(selected) {
 function attachCategoryAddHandler(select) {
   let previousValue = select.value;
   select.addEventListener('focus', () => { previousValue = select.value; });
-  select.addEventListener('change', () => {
+  select.addEventListener('change', async () => {
     if (select.value !== '__new__') {
       previousValue = select.value;
       return;
@@ -64,6 +83,7 @@ function attachCategoryAddHandler(select) {
     if (!getAllCategories().includes(name)) {
       custom.push(name);
       saveCustomCategories(custom);
+      await autoSyncIfConnected();
     }
     select.innerHTML = categoryOptionsHtml(name);
     previousValue = name;
@@ -873,10 +893,11 @@ function renderCategoryManageList() {
     </div>
   `).join('');
   list.querySelectorAll('.delete-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       removeCustomCategory(btn.dataset.name);
       renderCategoryManageList();
       populateCategorySelect();
+      await autoSyncIfConnected();
     });
   });
 }
@@ -1177,6 +1198,7 @@ function registerServiceWorker() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  await reconcileCustomCategories();
   populateCategorySelect();
   initForm();
   initReceiptScan();
@@ -1191,6 +1213,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   await renderRecurringList();
   await processRecurringPayments();
   await renderRecurringSuggestions();
+  // Bei jedem App-Start synchronisieren, nicht nur bei Änderungen — sonst können
+  // wiederkehrende Zahlungen/Kategorien wochenlang ungesichert bleiben, wenn zufällig
+  // nichts geändert wird, und ein Leeren der Browserdaten würde sie endgültig löschen.
+  await autoSyncIfConnected();
 });
 
 async function refreshGoogleStatus() {
@@ -1223,14 +1249,15 @@ async function syncToSheet() {
   resultEl.textContent = 'Synchronisiere…';
   try {
     const [expenses, recurringTemplates] = await Promise.all([getAllExpenses(), getAllRecurringTemplates()]);
+    const customCategories = loadCustomCategories();
     const res = await fetch('/api/sync-sheet', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ expenses, recurringTemplates })
+      body: JSON.stringify({ expenses, recurringTemplates, customCategories })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Unbekannter Fehler');
-    resultEl.textContent = `${data.count} Ausgaben, ${data.recurringCount} wiederkehrende Zahlungen synchronisiert.`;
+    resultEl.textContent = `${data.count} Ausgaben, ${data.recurringCount} wiederkehrende Zahlungen, ${data.categoriesCount} eigene Kategorien synchronisiert.`;
     refreshGoogleStatus();
   } catch (err) {
     resultEl.textContent = 'Fehler: ' + err.message;
@@ -1266,6 +1293,11 @@ async function restoreFromSheet() {
     for (const t of (data.recurringTemplates || [])) {
       await addRecurringTemplate(t);
     }
+    if (Array.isArray(data.customCategories) && data.customCategories.length > 0) {
+      saveCustomCategories([...new Set([...loadCustomCategories(), ...data.customCategories])]);
+    }
+    await reconcileCustomCategories();
+    populateCategorySelect();
 
     resultEl.textContent = `${data.rows.length} Ausgaben und ${(data.recurringTemplates || []).length} wiederkehrende Zahlungen aus dem Sheet wiederhergestellt.`;
     await refresh();
